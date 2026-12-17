@@ -101,50 +101,51 @@
 
                 <!-- Images -->
                 <div class="space-y-2">
-                    <label class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Add New Images (Min 3 if adding)</label>
+                    <label class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Variant Images (Min 3 Required to Save)</label>
                     <div class="p-4 border-2 border-dashed border-white/10 rounded-xl text-center bg-[#1C1C1E]/50">
                         <input type="file" id="image_upload" accept="image/*" class="hidden">
                         <label for="image_upload" class="cursor-pointer inline-block px-4 py-2 bg-[#1C1C1E] border border-white/5 rounded-lg text-xs font-bold text-white hover:bg-white/5 transition-colors">
                             + Select Image to Crop
                         </label>
-                        <p class="text-[10px] text-gray-500 mt-2">Uploading new images will keep existing ones. If adding new, minimum 3.</p>
+                        <p class="text-[10px] text-gray-500 mt-2">Minimum 3 total images required. You can delete existing images and upload replacements before saving.</p>
                     </div>
                     
                     <!-- Previews -->
                     <div id="image_previews" class="grid grid-cols-3 sm:grid-cols-4 gap-4 mt-4">
                     </div>
                     
-                    <!-- Real input for form submission -->
+                    <!-- Real inputs for form submission -->
                     <input type="file" name="images" id="final_images" multiple class="hidden">
+                    <div id="delete_images_inputs"></div>
                     
                     {% if variant.images.all %}
                     <div class="mt-4">
-                        <span class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase mb-2">Existing Images ({{ variant.images.count }})</span>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Existing Images ({{ variant.images.count }})</span>
+                            <span id="image_count_status" class="text-[10px] font-bold uppercase tracking-wider text-emerald-400"></span>
+                        </div>
                         <div class="grid grid-cols-3 sm:grid-cols-4 gap-4">
                             {% for img in variant.images.all %}
-                            <div class="rounded-xl overflow-hidden border border-white/10 bg-[#1C1C1E] flex flex-col">
-                                <div class="aspect-square overflow-hidden" style="position: relative;">
+                            <div data-image-card="{{ img.id }}" class="rounded-xl overflow-hidden border border-white/10 bg-[#1C1C1E] flex flex-col transition-colors">
+                                <div data-image-box="{{ img.id }}" class="aspect-square overflow-hidden" style="position: relative;">
                                     <img src="{{ img.image.url }}" class="w-full h-full object-cover">
                                     {% if img.is_primary %}
                                     <span style="position: absolute; top: 8px; left: 8px; z-index: 10;" class="px-2 py-0.5 rounded bg-emerald-500 text-black text-[9px] font-bold uppercase tracking-wider">Primary</span>
                                     {% endif %}
                                 </div>
-                                {% if variant.images.count > 3 %}
                                 <button type="button"
-                                    onclick="openDeleteImageModal('{% url 'delete_variant_image' img.id %}')"
+                                    data-delete-btn="{{ img.id }}"
+                                    onclick="toggleDeleteImage('{{ img.id }}')"
                                     class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-red-400 hover:bg-red-500/20 bg-[#141416] border-t border-white/10 transition-colors cursor-pointer text-center">
                                     Delete
                                 </button>
-                                {% else %}
-                                <div class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-[#141416] border-t border-white/10 text-center">
-                                    Min 3 Required
-                                </div>
-                                {% endif %}
                             </div>
                             {% endfor %}
                         </div>
                     </div>
                     {% endif %}
+
+                    <div id="image_validation_error" class="hidden rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs font-bold text-red-400 mt-2"></div>
                 </div>
 
                 <!-- Active Status Toggle -->
@@ -185,29 +186,6 @@
             </form>
         </div>
     </main>
-
-    <!-- Modal for deleting existing variant image -->
-    <div id="delete_image_modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
-        <div class="w-full max-w-sm bg-[#141416] border border-white/10 rounded-2xl p-6 shadow-2xl">
-            <h3 class="text-sm font-bold text-red-400 uppercase tracking-widest mb-3">Delete Image</h3>
-            <p class="text-xs text-gray-400 leading-relaxed mb-6">
-                Are you sure you want to delete this variant image? This action cannot be undone.
-            </p>
-            <form id="delete_image_form" method="POST" action="">
-                {% csrf_token %}
-                <div class="flex justify-end gap-3">
-                    <button type="button" onclick="closeDeleteImageModal()"
-                        class="px-4 py-2 text-[10px] font-bold uppercase tracking-widest text-gray-400 bg-[#1C1C1E] rounded-xl border border-white/5 hover:bg-zinc-700 transition-colors">
-                        Cancel
-                    </button>
-                    <button type="submit"
-                        class="px-4 py-2 text-[10px] font-bold uppercase tracking-widest bg-red-500/10 text-red-400 border border-red-500/20 rounded-xl hover:bg-red-500/20 transition-colors cursor-pointer">
-                        Confirm Delete
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
 
     <!-- Modal for cropping -->
     <div id="crop_modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80">
@@ -307,6 +285,7 @@
                 croppedFiles.push(file);
                 updatePreviews();
                 updateFileInput();
+                updateImageCountStatus();
                 closeCropModal();
             }, 'image/jpeg', 0.9);
         }
@@ -315,6 +294,7 @@
             croppedFiles.splice(index, 1);
             updatePreviews();
             updateFileInput();
+            updateImageCountStatus();
         }
         
         function updatePreviews() {
@@ -341,24 +321,82 @@
             document.getElementById('final_images').files = dt.files;
         }
         
-        function openDeleteImageModal(url) {
-            document.getElementById('delete_image_form').action = url;
-            document.getElementById('delete_image_modal').classList.remove('hidden');
+        const existingImageCount = {{ variant.images.count }};
+        const markedForDelete = new Set();
+
+        function toggleDeleteImage(imageId) {
+            const card = document.querySelector(`[data-image-card="${imageId}"]`);
+            const box = document.querySelector(`[data-image-box="${imageId}"]`);
+            const btn = document.querySelector(`[data-delete-btn="${imageId}"]`);
+
+            if (markedForDelete.has(imageId)) {
+                markedForDelete.delete(imageId);
+                card.classList.remove('border-red-500');
+                card.classList.add('border-white/10');
+                box.classList.remove('opacity-40');
+                btn.textContent = 'Delete';
+                btn.classList.remove('text-amber-400');
+                btn.classList.add('text-red-400');
+            } else {
+                markedForDelete.add(imageId);
+                card.classList.remove('border-white/10');
+                card.classList.add('border-red-500');
+                box.classList.add('opacity-40');
+                btn.textContent = 'Undo Delete';
+                btn.classList.remove('text-red-400');
+                btn.classList.add('text-amber-400');
+            }
+
+            syncDeleteInputs();
+            updateImageCountStatus();
         }
 
-        function closeDeleteImageModal() {
-            document.getElementById('delete_image_modal').classList.add('hidden');
+        function syncDeleteInputs() {
+            const container = document.getElementById('delete_images_inputs');
+            container.innerHTML = '';
+            markedForDelete.forEach(id => {
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'delete_images';
+                input.value = id;
+                container.appendChild(input);
+            });
         }
 
-        document.getElementById('delete_image_modal').addEventListener('click', function(e) {
-            if (e.target === this) closeDeleteImageModal();
-        });
+        function updateImageCountStatus() {
+            const remaining = existingImageCount - markedForDelete.size;
+            const total = remaining + croppedFiles.length;
+            const statusEl = document.getElementById('image_count_status');
+            const errorEl = document.getElementById('image_validation_error');
+
+            if (statusEl) {
+                statusEl.textContent = `Total on save: ${total} (Min 3)`;
+                statusEl.classList.toggle('text-red-400', total < 3);
+                statusEl.classList.toggle('text-emerald-400', total >= 3);
+            }
+
+            if (errorEl && total >= 3) {
+                errorEl.classList.add('hidden');
+                errorEl.textContent = '';
+            }
+        }
+
+        updateImageCountStatus();
 
         // Form validation
         document.getElementById('variant_form').addEventListener('submit', function(e) {
-            if (croppedFiles.length > 0 && croppedFiles.length < 3) {
+            const remaining = existingImageCount - markedForDelete.size;
+            const total = remaining + croppedFiles.length;
+            if (total < 3) {
                 e.preventDefault();
-                alert('If adding new images, please crop and upload at least 3.');
+                const errorEl = document.getElementById('image_validation_error');
+                if (errorEl) {
+                    errorEl.textContent = `At least 3 images are required to save (currently ${total}). Please add ${3 - total} more image(s) or undo a deletion.`;
+                    errorEl.classList.remove('hidden');
+                    errorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                } else {
+                    alert('At least 3 images are required to save this variant.');
+                }
             }
         });
     </script>

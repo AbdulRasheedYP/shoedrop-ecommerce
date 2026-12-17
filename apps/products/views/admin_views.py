@@ -345,6 +345,19 @@ def edit_variant(request, variant_id):
             messages.error(request, 'Invalid stock format.')
             return redirect('edit_variant', variant_id=variant.id)
 
+        raw_delete_ids = request.POST.getlist('delete_images')
+        delete_ids = [int(i) for i in raw_delete_ids if str(i).isdigit()]
+        images = request.FILES.getlist('images')
+        to_delete_qs = variant.images.filter(id__in=delete_ids) if delete_ids else VariantImage.objects.none()
+        remaining_count = variant.images.count() - to_delete_qs.count()
+
+        if remaining_count + len(images) < 3:
+            messages.error(
+                request,
+                f'At least 3 images are required for a variant (currently {remaining_count + len(images)} selected).',
+            )
+            return redirect('edit_variant', variant_id=variant.id)
+
         if is_default:
             ProductVariant.objects.filter(product=product).update(is_default=False)
             variant.is_default = True
@@ -358,12 +371,16 @@ def edit_variant(request, variant_id):
         variant.is_active = is_active
         variant.save()
 
-        images = request.FILES.getlist('images')
-        if images:
-            if len(images) < 3:
-                messages.error(request, 'Please upload at least 3 images if adding new images.')
-                return redirect('edit_variant', variant_id=variant.id)
+        if to_delete_qs.exists():
+            for img_obj in to_delete_qs:
+                try:
+                    if img_obj.image:
+                        img_obj.image.delete(save=False)
+                except Exception:
+                    pass
+                img_obj.delete()
 
+        if images:
             has_existing = variant.images.exists()
             for i, image_file in enumerate(images):
                 VariantImage.objects.create(
@@ -371,6 +388,12 @@ def edit_variant(request, variant_id):
                     image=image_file,
                     is_primary=(i == 0 and not has_existing)
                 )
+
+        if not variant.images.filter(is_primary=True).exists():
+            first_image = variant.images.first()
+            if first_image:
+                first_image.is_primary = True
+                first_image.save()
 
         messages.success(request, 'Variant updated successfully.')
         return redirect('variant_list', product_id=product.id)
