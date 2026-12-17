@@ -119,23 +119,22 @@
                     <div id="delete_images_inputs"></div>
                     
                     {% if variant.images.all %}
-                    <div class="mt-4">
+                    <div id="existing_images_section" class="mt-4">
                         <div class="flex items-center justify-between mb-2">
-                            <span class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Existing Images ({{ variant.images.count }})</span>
+                            <span id="existing_images_label" class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Existing Images ({{ variant.images.count }})</span>
                             <span id="image_count_status" class="text-[10px] font-bold uppercase tracking-wider text-emerald-400"></span>
                         </div>
                         <div class="grid grid-cols-3 sm:grid-cols-4 gap-4">
                             {% for img in variant.images.all %}
-                            <div data-image-card="{{ img.id }}" class="rounded-xl overflow-hidden border border-white/10 bg-[#1C1C1E] flex flex-col transition-colors">
-                                <div data-image-box="{{ img.id }}" class="aspect-square overflow-hidden" style="position: relative;">
+                            <div data-image-card="{{ img.id }}" class="rounded-xl overflow-hidden border border-white/10 bg-[#1C1C1E] flex flex-col">
+                                <div class="aspect-square overflow-hidden" style="position: relative;">
                                     <img src="{{ img.image.url }}" class="w-full h-full object-cover">
                                     {% if img.is_primary %}
                                     <span style="position: absolute; top: 8px; left: 8px; z-index: 10;" class="px-2 py-0.5 rounded bg-emerald-500 text-black text-[9px] font-bold uppercase tracking-wider">Primary</span>
                                     {% endif %}
                                 </div>
                                 <button type="button"
-                                    data-delete-btn="{{ img.id }}"
-                                    onclick="toggleDeleteImage('{{ img.id }}')"
+                                    onclick="removeExistingImage('{{ img.id }}')"
                                     class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-red-400 hover:bg-red-500/20 bg-[#141416] border-t border-white/10 transition-colors cursor-pointer text-center">
                                     Delete
                                 </button>
@@ -143,6 +142,8 @@
                             {% endfor %}
                         </div>
                     </div>
+                    {% else %}
+                    <span id="image_count_status" class="block text-[10px] font-bold uppercase tracking-wider text-red-400 mt-2"></span>
                     {% endif %}
 
                     <div id="image_validation_error" class="hidden rounded-xl border border-red-500/20 bg-red-500/10 p-3 text-xs font-bold text-red-400 mt-2"></div>
@@ -324,27 +325,23 @@
         const existingImageCount = {{ variant.images.count }};
         const markedForDelete = new Set();
 
-        function toggleDeleteImage(imageId) {
-            const card = document.querySelector(`[data-image-card="${imageId}"]`);
-            const box = document.querySelector(`[data-image-box="${imageId}"]`);
-            const btn = document.querySelector(`[data-delete-btn="${imageId}"]`);
+        function removeExistingImage(imageId) {
+            if (markedForDelete.has(imageId)) return;
+            markedForDelete.add(imageId);
 
-            if (markedForDelete.has(imageId)) {
-                markedForDelete.delete(imageId);
-                card.classList.remove('border-red-500');
-                card.classList.add('border-white/10');
-                box.classList.remove('opacity-40');
-                btn.textContent = 'Delete';
-                btn.classList.remove('text-amber-400');
-                btn.classList.add('text-red-400');
-            } else {
-                markedForDelete.add(imageId);
-                card.classList.remove('border-white/10');
-                card.classList.add('border-red-500');
-                box.classList.add('opacity-40');
-                btn.textContent = 'Undo Delete';
-                btn.classList.remove('text-red-400');
-                btn.classList.add('text-amber-400');
+            const card = document.querySelector(`[data-image-card="${imageId}"]`);
+            if (card) {
+                card.remove();
+            }
+
+            const remaining = existingImageCount - markedForDelete.size;
+            const labelEl = document.getElementById('existing_images_label');
+            if (labelEl) {
+                labelEl.textContent = `Existing Images (${remaining})`;
+            }
+            const gridEl = document.querySelector('#existing_images_section .grid');
+            if (gridEl && remaining === 0) {
+                gridEl.classList.add('hidden');
             }
 
             syncDeleteInputs();
@@ -391,7 +388,7 @@
                 e.preventDefault();
                 const errorEl = document.getElementById('image_validation_error');
                 if (errorEl) {
-                    errorEl.textContent = `At least 3 images are required to save (currently ${total}). Please add ${3 - total} more image(s) or undo a deletion.`;
+                    errorEl.textContent = `At least 3 images are required to save (currently ${total}). Please add ${3 - total} more image(s) before saving.`;
                     errorEl.classList.remove('hidden');
                     errorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 } else {
