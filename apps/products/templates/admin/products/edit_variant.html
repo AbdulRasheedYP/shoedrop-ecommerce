@@ -304,12 +304,12 @@
             croppedFiles.forEach((file, index) => {
                 const url = URL.createObjectURL(file);
                 const div = document.createElement('div');
-                div.className = 'relative group rounded-xl overflow-hidden border border-white/10 aspect-square';
+                div.className = 'rounded-xl overflow-hidden border border-white/10 bg-[#1C1C1E] flex flex-col';
                 div.innerHTML = `
-                    <img src="${url}" class="w-full h-full object-cover">
-                    <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <button type="button" onclick="removeImage(${index})" class="text-red-400 hover:text-red-300 font-bold text-[10px] uppercase tracking-wider bg-black/50 px-2 py-1 rounded cursor-pointer">Remove</button>
+                    <div class="aspect-square overflow-hidden">
+                        <img src="${url}" class="w-full h-full object-cover">
                     </div>
+                    <button type="button" onclick="removeImage(${index})" class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-red-400 hover:bg-red-500/20 bg-[#141416] border-t border-white/10 transition-colors cursor-pointer text-center">Remove</button>
                 `;
                 container.appendChild(div);
             });
