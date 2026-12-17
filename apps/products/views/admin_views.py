@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.contrib.admin.views.decorators import staff_member_required
+from django.views.decorators.http import require_POST
 from django.db.models import Q
 
 from apps.products.models import Product, ProductVariant, VariantImage
@@ -355,11 +356,12 @@ def edit_variant(request, variant_id):
 
         images = request.FILES.getlist('images')
         if images:
-            if len(images) < 3:
-                messages.error(request, 'Please upload at least 3 images if adding new images.')
+            existing_count = variant.images.count()
+            if existing_count + len(images) < 3:
+                messages.error(request, 'A variant must have at least 3 images in total.')
                 return redirect('edit_variant', variant_id=variant.id)
 
-            has_existing = variant.images.exists()
+            has_existing = existing_count > 0
             for i, image_file in enumerate(images):
                 VariantImage.objects.create(
                     variant=variant,
@@ -376,6 +378,39 @@ def edit_variant(request, variant_id):
     }
 
     return render(request, 'admin/products/edit_variant.html', context)
+
+
+@staff_member_required(login_url='admin_login')
+@require_POST
+def delete_variant_image(request, image_id):
+    """Delete a single image from a product variant while keeping at least one image."""
+    variant_image = get_object_or_404(
+        VariantImage,
+        id=image_id,
+        variant__is_deleted=False,
+    )
+    variant = variant_image.variant
+
+    if variant.images.count() <= 1:
+        messages.error(request, 'At least one image is required for a variant.')
+        return redirect('edit_variant', variant_id=variant.id)
+
+    was_primary = variant_image.is_primary
+    try:
+        if variant_image.image:
+            variant_image.image.delete(save=False)
+    except Exception:
+        pass
+    variant_image.delete()
+
+    if was_primary:
+        next_image = variant.images.first()
+        if next_image:
+            next_image.is_primary = True
+            next_image.save()
+
+    messages.success(request, 'Variant image deleted successfully.')
+    return redirect('edit_variant', variant_id=variant.id)
 
 
 @staff_member_required(login_url='admin_login')
