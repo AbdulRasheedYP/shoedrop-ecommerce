@@ -101,13 +101,13 @@
 
                 <!-- Images -->
                 <div class="space-y-2">
-                    <label class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Add New Images</label>
+                    <label class="block text-[10px] font-bold tracking-widest text-gray-500 uppercase">Add New Images (Min 3 if adding)</label>
                     <div class="p-4 border-2 border-dashed border-white/10 rounded-xl text-center bg-[#1C1C1E]/50">
                         <input type="file" id="image_upload" accept="image/*" class="hidden">
                         <label for="image_upload" class="cursor-pointer inline-block px-4 py-2 bg-[#1C1C1E] border border-white/5 rounded-lg text-xs font-bold text-white hover:bg-white/5 transition-colors">
                             + Select Image to Crop
                         </label>
-                        <p class="text-[10px] text-gray-500 mt-2">Uploading new images keeps existing ones (minimum 3 total images).</p>
+                        <p class="text-[10px] text-gray-500 mt-2">Uploading new images will keep existing ones. If adding new, minimum 3.</p>
                     </div>
                     
                     <!-- Previews -->
@@ -129,15 +129,15 @@
                                     <span style="position: absolute; top: 8px; left: 8px; z-index: 10;" class="px-2 py-0.5 rounded bg-emerald-500 text-black text-[9px] font-bold uppercase tracking-wider">Primary</span>
                                     {% endif %}
                                 </div>
-                                {% if variant.images.count > 1 %}
+                                {% if variant.images.count > 3 %}
                                 <button type="button"
                                     onclick="openDeleteImageModal('{% url 'delete_variant_image' img.id %}')"
-                                    class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-red-400 hover:bg-red-500/10 bg-[#141416] border-t border-white/10 transition-colors cursor-pointer text-center">
+                                    class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-red-400 hover:bg-red-500/20 bg-[#141416] border-t border-white/10 transition-colors cursor-pointer text-center">
                                     Delete
                                 </button>
                                 {% else %}
                                 <div class="w-full py-2 text-[10px] font-bold uppercase tracking-wider text-gray-500 bg-[#141416] border-t border-white/10 text-center">
-                                    Required
+                                    Min 3 Required
                                 </div>
                                 {% endif %}
                             </div>
@@ -341,8 +341,6 @@
             document.getElementById('final_images').files = dt.files;
         }
         
-        const existingImageCount = {{ variant.images.count }};
-
         function openDeleteImageModal(url) {
             document.getElementById('delete_image_form').action = url;
             document.getElementById('delete_image_modal').classList.remove('hidden');
@@ -358,9 +356,9 @@
 
         // Form validation
         document.getElementById('variant_form').addEventListener('submit', function(e) {
-            if (croppedFiles.length > 0 && (existingImageCount + croppedFiles.length) < 3) {
+            if (croppedFiles.length > 0 && croppedFiles.length < 3) {
                 e.preventDefault();
-                alert('A variant must have at least 3 images in total.');
+                alert('If adding new images, please crop and upload at least 3.');
             }
         });
     </script>

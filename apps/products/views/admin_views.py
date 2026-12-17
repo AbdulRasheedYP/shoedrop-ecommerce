@@ -3,7 +3,7 @@ from django.contrib import messages
 from django.core.paginator import Paginator
 from django.contrib.admin.views.decorators import staff_member_required
 from django.views.decorators.http import require_POST
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from apps.products.models import Product, ProductVariant, VariantImage
 from apps.category.models import Category, SubCategory
@@ -16,7 +16,11 @@ def product_list(request):
     category_id = request.GET.get('category', '')
     subcategory_id = request.GET.get('subcategory', '')
 
-    products = Product.objects.filter(is_deleted=False).select_related('category', 'subcategory')
+    products = (
+        Product.objects.filter(is_deleted=False)
+        .select_related('category', 'subcategory')
+        .annotate(variant_count=Count('variants', filter=Q(variants__is_deleted=False)))
+    )
 
     if search:
         products = products.filter(product_name__icontains=search)
@@ -356,12 +360,11 @@ def edit_variant(request, variant_id):
 
         images = request.FILES.getlist('images')
         if images:
-            existing_count = variant.images.count()
-            if existing_count + len(images) < 3:
-                messages.error(request, 'A variant must have at least 3 images in total.')
+            if len(images) < 3:
+                messages.error(request, 'Please upload at least 3 images if adding new images.')
                 return redirect('edit_variant', variant_id=variant.id)
 
-            has_existing = existing_count > 0
+            has_existing = variant.images.exists()
             for i, image_file in enumerate(images):
                 VariantImage.objects.create(
                     variant=variant,
@@ -383,7 +386,7 @@ def edit_variant(request, variant_id):
 @staff_member_required(login_url='admin_login')
 @require_POST
 def delete_variant_image(request, image_id):
-    """Delete a single image from a product variant while keeping at least one image."""
+    """Delete a single image from a product variant while keeping at least 3 images."""
     variant_image = get_object_or_404(
         VariantImage,
         id=image_id,
@@ -391,8 +394,8 @@ def delete_variant_image(request, image_id):
     )
     variant = variant_image.variant
 
-    if variant.images.count() <= 1:
-        messages.error(request, 'At least one image is required for a variant.')
+    if variant.images.count() <= 3:
+        messages.error(request, 'At least 3 images are required for a variant.')
         return redirect('edit_variant', variant_id=variant.id)
 
     was_primary = variant_image.is_primary
